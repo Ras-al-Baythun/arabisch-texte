@@ -31,15 +31,21 @@ def main() -> None:
     shutil.rmtree(DST, ignore_errors=True)
     (DST / "a").mkdir(parents=True)
     texts = json.loads((SRC / "texts.json").read_text())
-    ids: dict[str, str] = {}
+    # Stimmen in fester Reihenfolge: zuerst die der App, danach die übrigen (Ordner .export/audio/<voice_id>/).
+    first = "pO3ZuaXj0mFWxTrn1tPt"
+    voices = sorted((d.name for d in (SRC / "audio").iterdir() if d.is_dir()), key=lambda v: (v != first, v))
+    ids: dict[tuple[str, str], str] = {}
 
     def remap(aid):
         if not aid:
             return None
-        if aid not in ids:
-            ids[aid] = secrets.token_hex(8)
-            (DST / "a" / f"{ids[aid]}.enc").write_bytes(seal((SRC / "audio" / f"{aid}.mp3").read_bytes()))
-        return ids[aid]
+        out = []
+        for v in voices:
+            if (v, aid) not in ids:
+                ids[v, aid] = secrets.token_hex(8)
+                (DST / "a" / f"{ids[v, aid]}.enc").write_bytes(seal((SRC / "audio" / v / f"{aid}.mp3").read_bytes()))
+            out.append(ids[v, aid])
+        return out  # je Stimme eine Audio-ID
 
     for t in texts:
         for s in t["sentences"]:
@@ -47,9 +53,10 @@ def main() -> None:
             for w in s["words"]:
                 w["audio"] = remap(w["audio"])
 
-    (DST / "texts.enc").write_bytes(seal(json.dumps(texts, ensure_ascii=False).encode()))
+    bundle = {"voices": [f"Stimme {i + 1}" for i in range(len(voices))], "texts": texts}
+    (DST / "texts.enc").write_bytes(seal(json.dumps(bundle, ensure_ascii=False).encode()))
     (DST / "meta.json").write_text(json.dumps({"salt": base64.b64encode(salt).decode(), "iter": ITER}))
-    print(f"{len(texts)} Texte, {len(ids)} Audios verschlüsselt")
+    print(f"{len(texts)} Texte, {len(voices)} Stimmen, {len(ids)} Audios verschlüsselt")
 
 
 if __name__ == "__main__":

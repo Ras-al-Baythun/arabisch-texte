@@ -5,6 +5,10 @@ const $ = (id) => document.getElementById(id);
 const PW_KEY = "lesetexte-pw";
 let key = null;
 let texts = [];
+let voices = [];
+const VOICE_KEY = "lesetexte-stimme";
+const voiceIdx = () => parseInt($("voice").value, 10) || 0;
+const aid = (a) => (Array.isArray(a) ? a[voiceIdx()] ?? a[0] : a); // Audio-ID der gewählten Stimme
 let current = null;
 const audioCache = new Map(); // Audio-ID -> Blob-URL
 const player = new Audio();
@@ -30,7 +34,14 @@ async function unlock(pw) {
   const meta = await (await fetch("data/meta.json")).json();
   key = await deriveKey(pw, meta);
   const plain = await fetchDecrypt("data/texts.enc"); // wirft bei falschem Passwort
-  texts = JSON.parse(new TextDecoder().decode(plain));
+  const data = JSON.parse(new TextDecoder().decode(plain));
+  texts = data.texts || data;
+  voices = data.voices || ["Stimme 1"];
+  const sel = $("voice");
+  sel.replaceChildren(...voices.map((v, i) => new Option(v, i)));
+  const saved = parseInt(localStorage.getItem(VOICE_KEY), 10);
+  if (saved >= 0 && saved < voices.length) sel.value = saved;
+  $("voiceLabel").hidden = voices.length < 2;
 }
 
 function toast(msg) {
@@ -94,9 +105,9 @@ async function playSentences(from, single) {
     cards.forEach((c) => c.classList.remove("active"));
     cards[i].classList.add("active");
     cards[i].scrollIntoView({ behavior: "smooth", block: "center" });
-    if (i + 1 < end) audioUrl(current.sentences[i + 1].audio); // vorladen
+    if (i + 1 < end) audioUrl(aid(current.sentences[i + 1].audio)); // vorladen
     let ok;
-    try { ok = await play(current.sentences[i].audio, token); } catch { ok = false; toast("Audio konnte nicht geladen werden."); }
+    try { ok = await play(aid(current.sentences[i].audio), token); } catch { ok = false; toast("Audio konnte nicht geladen werden."); }
     if (!ok || token !== playToken) return;
     if (!single && i + 1 < end) await new Promise((r) => setTimeout(r, 500));
     if (token !== playToken) return;
@@ -108,7 +119,7 @@ async function playWord(btn, w) {
   stop();
   const token = playToken;
   btn.classList.add("playing");
-  try { await play(w.audio, token); } catch { toast("Audio konnte nicht geladen werden."); }
+  try { await play(aid(w.audio), token); } catch { toast("Audio konnte nicht geladen werden."); }
   btn.classList.remove("playing");
 }
 
@@ -207,6 +218,7 @@ $("back").onclick = () => { location.hash = ""; };
 $("playAll").onclick = () => ($("playAll").dataset.playing ? stop() : playSentences(0, false));
 $("tTranslit").onchange = (e) => document.body.classList.toggle("noTr", !e.target.checked);
 $("tGerman").onchange = (e) => document.body.classList.toggle("noDe", !e.target.checked);
+$("voice").onchange = () => { stop(); localStorage.setItem(VOICE_KEY, $("voice").value); };
 $("rate").onchange = () => (player.playbackRate = parseFloat($("rate").value));
 window.addEventListener("hashchange", route);
 

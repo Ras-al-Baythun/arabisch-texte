@@ -1,5 +1,6 @@
 """Exportiert die Lesetexte samt Audio aus dem Arabisch-Lernen-Server nach .export/ (Klartext, nie committen).
 
+Exportiert mit der Stimme, die gerade am Server eingestellt ist.
 Aufruf: API_URL=http://<nas>:5280 API_TOKEN=… .venv/bin/python scripts/export.py
 """
 import hashlib
@@ -30,12 +31,14 @@ def main() -> None:
     cards = c.get("/api/cards").raise_for_status().json()
     gloss = {norm(k["arabic"]): k for k in cards if k.get("arabic")}
 
-    (OUT / "audio").mkdir(parents=True, exist_ok=True)
+    voice = c.get("/api/tts/config").raise_for_status().json()["voice_id"]
+    adir = OUT / "audio" / voice  # je Stimme ein Ordner; Dateiname = sha1 des Textes
+    adir.mkdir(parents=True, exist_ok=True)
     stats = {"new": 0, "cached": 0}
 
     def audio(text: str) -> str:
         aid = hashlib.sha1(text.encode()).hexdigest()
-        p = OUT / "audio" / f"{aid}.mp3"
+        p = adir / f"{aid}.mp3"
         if not p.exists():
             r = c.get("/api/tts", params={"text": text})
             if r.status_code != 200:
@@ -67,7 +70,7 @@ def main() -> None:
         print(f"{full['title']}: {len(sentences)} Sätze")
 
     (OUT / "texts.json").write_text(json.dumps(out, ensure_ascii=False, indent=1))
-    print(f"Audio: {stats['cached']} schon exportiert, {stats['new']} geladen")
+    print(f"Stimme {voice}: {stats['cached']} schon exportiert, {stats['new']} geladen")
 
 
 if __name__ == "__main__":
